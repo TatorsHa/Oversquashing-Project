@@ -1,6 +1,6 @@
 """Tests for the main module."""
 
-from oversquashing_project.main import main
+from main import main
 
 
 def test_main(capsys) -> None:
