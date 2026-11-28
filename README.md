@@ -26,9 +26,6 @@ uv sync
 uv sync --extra dev
 ```
 
-The checked-in `uv.lock` keeps dependency resolution consistent across machines.
-Use `uv run` to run commands in the project environment without activating it.
-
 ### Running the Project
 
 ```bash
