@@ -23,7 +23,12 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
-dependencies = []
+dependencies = [
+    "numpy>=2.0.2",
+    "scikit-learn>=1.6.1",
+    "torch>=2.8.0",
+    "torch-geometric>=2.6.1",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -34,6 +39,9 @@ dev = [
     "ruff>=0.1",
     "mypy>=1.0",
 ]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["main.py", "preprocessing"]
 
 [tool.black]
 line-length = 100
