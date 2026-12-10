@@ -24,6 +24,8 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
+    "matplotlib>=3.9.4",
+    "networkx>=3.2.1",
     "numpy>=2.0.2",
     "scikit-learn>=1.6.1",
     "torch>=2.8.0",

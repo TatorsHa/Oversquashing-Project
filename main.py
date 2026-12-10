@@ -2,20 +2,16 @@ import torch
 from preprocessing.load_datasets import load_dataset, create_loaders
 from train_models import train, evaluate
 from models import gcn
+from preprocessing.sdrf import sdrf_dataset
+from preprocessing.random_edges import random_edges_dataset
+from preprocessing.gtr import gtr_dataset
 
-def main():
-    torch.manual_seed(42)
+from plots.plots import generate_all
 
-    # 1. Load and split dataset
-    train_data, val_data, test_data = load_dataset(
-        name="ENZYMES",
-        seed=42
-    )
 
-    # 2. Graph preprocessing
-    # TODO: Implement preprocessing methods
+def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, verbose=True):
+    torch.manual_seed(seed)
 
-    # 3. Create DataLoaders
     train_loader, val_loader, test_loader = create_loaders(
         train_data,
         val_data,
@@ -23,35 +19,86 @@ def main():
         batch_size=32
     )
 
-    # 4. Initialize GCN
+    num_classes = 1 + max(
+        int(g.y.item()) for split in (train_data, val_data, test_data) for g in split
+    )
+
     model = gcn.GCN(
         input_dim=train_data[0].num_node_features,
         hidden_dim=64,
-        output_dim=6
+        output_dim=num_classes
     )
 
-    # 5. Initialize optimizer
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=0.01,
         weight_decay=5e-4
     )
 
-    # 6. Training loop
-    for epoch in range(1, 101):
+    train_loss, val_acc = [], []
+
+    for epoch in range(1, epochs + 1):
         loss = train(model, train_loader, optimizer)
-        val_acc = evaluate(model, val_loader)
+        acc = evaluate(model, val_loader)
+        train_loss.append(loss)
+        val_acc.append(acc)
 
-        print(
-            f"Epoch: {epoch:03d}, "
-            f"Loss: {loss:.4f}, "
-            f"Val Accuracy: {val_acc:.4f}"
-        )
+        if verbose:
+            print(
+                f"[{name}] Epoch: {epoch:03d}, "
+                f"Loss: {loss:.4f}, "
+                f"Val Accuracy: {acc:.4f}"
+            )
 
-    # 7. Final evaluation
     test_acc = evaluate(model, test_loader)
+    if verbose:
+        print(f"[{name}] Test Accuracy: {test_acc:.4f}")
 
-    print(f"Test Accuracy: {test_acc:.4f}")
+    return {
+        "train_loss": train_loss,
+        "val_acc": val_acc,
+        "test_acc": test_acc,
+        "avg_edges": sum(g.edge_index.size(1) for g in train_data) / len(train_data),
+    }
+
+
+def main():
+    # 1. Load and split dataset
+    train_data, val_data, test_data = load_dataset(
+        name="ENZYMES",
+        seed=42
+    )
+
+    results = {}
+
+    # 2. Baseline without graph preprocessing
+    results["Baseline"] = run_experiment("Baseline", train_data, val_data, test_data)
+
+    # 3. Control: same number of added edges per graph as SDRF, but random
+    sdrf_splits = [
+        sdrf_dataset(split, iterations=20, tau=5.0)
+        for split in (train_data, val_data, test_data)
+    ]
+    random_splits = [
+        random_edges_dataset(split, sdrf_split)
+        for split, sdrf_split in zip((train_data, val_data, test_data), sdrf_splits)
+    ]
+    results["Random edges"] = run_experiment("Random edges", *random_splits)
+
+    # 4. SDRF-rewired graphs
+    results["SDRF"] = run_experiment("SDRF", *sdrf_splits)
+
+    # 5. GTR (greedy total resistance) rewiring
+    gtr_splits = [
+        gtr_dataset(split, iterations=20)
+        for split in (train_data, val_data, test_data)
+    ]
+    results["GTR"] = run_experiment("GTR", *gtr_splits)
+
+    # 6. Plots
+    for path in generate_all(results):
+        print(f"Saved plot: {path}")
+
 
 if __name__ == "__main__":
     main()
