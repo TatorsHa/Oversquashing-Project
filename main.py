@@ -31,28 +31,39 @@ def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, v
 
     optimizer = torch.optim.Adam(
         model.parameters(),
-        lr=0.01,
-        weight_decay=5e-4
+        lr=1e-3,
+        weight_decay=0
     )
 
-    train_loss, val_acc = [], []
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+    optimizer,
+    mode='min',     # because lower val_loss is better
+    factor=0.5,     # reduce LR by 50%
+    patience=10     # wait 10 epochs before reducing LR
+    )
+
+
+    train_loss, val_acc, val_loss  = [], [], []
 
     for epoch in range(1, epochs + 1):
         loss = train(model, train_loader, optimizer)
-        acc = evaluate(model, val_loader)
+        val_loss_ep, acc = evaluate(model, val_loader)
         train_loss.append(loss)
         val_acc.append(acc)
+        val_loss.append(val_loss_ep)
+        scheduler.step(val_loss_ep)
 
         if verbose:
             print(
                 f"[{name}] Epoch: {epoch:03d}, "
                 f"Loss: {loss:.4f}, "
-                f"Val Accuracy: {acc:.4f}"
+                f"Val Accuracy: {acc:.4f}, "
+                f"Val Loss: {val_loss_ep:.4f}"
             )
 
-    test_acc = evaluate(model, test_loader)
+    test_loss, test_acc = evaluate(model, test_loader)
     if verbose:
-        print(f"[{name}] Test Accuracy: {test_acc:.4f}")
+        print(f"[{name}] Test Loss: {test_loss:.4f}, Test Accuracy: {test_acc:.4f}")
 
     return {
         "train_loss": train_loss,
@@ -65,7 +76,7 @@ def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, v
 def main():
     # 1. Load and split dataset
     train_data, val_data, test_data = load_dataset(
-        name="ENZYMES",
+        name="PROTEINS",
         seed=42
     )
 
