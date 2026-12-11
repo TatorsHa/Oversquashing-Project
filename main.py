@@ -1,15 +1,26 @@
+import argparse
+
 import torch
-from preprocessing.load_datasets import load_dataset, create_loaders
-from train_models import train, evaluate
-from models import gcn
-from preprocessing.sdrf import sdrf_dataset
-from preprocessing.random_edges import random_edges_dataset
-from preprocessing.gtr import gtr_dataset
 
+from models.gcn import GCN
+from models.gin import GIN
 from plots.plots import generate_all
+from preprocessing.gtr import gtr_dataset
+from preprocessing.load_datasets import create_loaders, load_dataset
+from preprocessing.random_edges import random_edges_dataset
+from preprocessing.sdrf import sdrf_dataset
+from train_models import evaluate, train
+
+MODELS = {"gcn": GCN, "gin": GIN}
 
 
-def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, verbose=True):
+def run_experiment(
+    name, train_data, val_data, test_data, epochs=100, seed=42, verbose=True, model_name="gcn"
+):
+    model_name = model_name.lower()
+    if model_name not in MODELS:
+        raise ValueError(f"Unknown model {model_name!r}; choose from {', '.join(MODELS)}")
+
     torch.manual_seed(seed)
 
     train_loader, val_loader, test_loader = create_loaders(
@@ -23,7 +34,7 @@ def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, v
         int(g.y.item()) for split in (train_data, val_data, test_data) for g in split
     )
 
-    model = gcn.GCN(
+    model = MODELS[model_name](
         input_dim=train_data[0].num_node_features,
         hidden_dim=64,
         output_dim=num_classes
@@ -73,7 +84,7 @@ def run_experiment(name, train_data, val_data, test_data, epochs=100, seed=42, v
     }
 
 
-def main():
+def main(model_name="gcn"):
     # 1. Load and split dataset
     train_data, val_data, test_data = load_dataset(
         name="PROTEINS",
@@ -83,7 +94,9 @@ def main():
     results = {}
 
     # 2. Baseline without graph preprocessing
-    results["Baseline"] = run_experiment("Baseline", train_data, val_data, test_data)
+    results["Baseline"] = run_experiment(
+        "Baseline", train_data, val_data, test_data, model_name=model_name
+    )
 
     # 3. Control: same number of added edges per graph as SDRF, but random
     sdrf_splits = [
@@ -94,17 +107,17 @@ def main():
         random_edges_dataset(split, sdrf_split)
         for split, sdrf_split in zip((train_data, val_data, test_data), sdrf_splits)
     ]
-    results["Random edges"] = run_experiment("Random edges", *random_splits)
+    results["Random edges"] = run_experiment("Random edges", *random_splits, model_name=model_name)
 
     # 4. SDRF-rewired graphs
-    results["SDRF"] = run_experiment("SDRF", *sdrf_splits)
+    results["SDRF"] = run_experiment("SDRF", *sdrf_splits, model_name=model_name)
 
     # 5. GTR (greedy total resistance) rewiring
     gtr_splits = [
         gtr_dataset(split, iterations=20)
         for split in (train_data, val_data, test_data)
     ]
-    results["GTR"] = run_experiment("GTR", *gtr_splits)
+    results["GTR"] = run_experiment("GTR", *gtr_splits, model_name=model_name)
 
     # 6. Plots
     for path in generate_all(results):
@@ -112,4 +125,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", type=str.lower, choices=MODELS, default="gcn")
+    args = parser.parse_args()
+    main(model_name=args.model)
