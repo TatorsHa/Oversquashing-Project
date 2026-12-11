@@ -1,12 +1,12 @@
 """Sweep the number of rewiring iterations over several seeds.
 
-Usage: uv run python sweep.py [--seeds 5] [--iterations 5 10 20 50] [--epochs 100]
+Usage: uv run python sweep.py [--model gcn|gin] [--seeds 5] [--iterations 5 10 20 50] [--epochs 100]
 """
 import argparse
 
 import numpy as np
 
-from main import run_experiment
+from main import MODELS, run_experiment
 from plots.plots import plot_iteration_sweep
 from preprocessing.gtr import gtr_dataset
 from preprocessing.load_datasets import load_dataset
@@ -14,15 +14,17 @@ from preprocessing.random_edges import random_edges_dataset
 from preprocessing.sdrf import sdrf_dataset
 
 
-def sweep(seeds, iteration_values, epochs):
+def sweep(seeds, iteration_values, epochs, model_name="gcn"):
     baseline = []
     results = {"Random edges": {}, "SDRF": {}, "GTR": {}}
 
     for seed in range(seeds):
         splits = load_dataset(name="ENZYMES", seed=seed)
 
-        def run(name, data):
-            return run_experiment(name, *data, epochs=epochs, seed=seed, verbose=False)["test_acc"]
+        def run(name, data, seed=seed):
+            return run_experiment(
+                name, *data, epochs=epochs, seed=seed, verbose=False, model_name=model_name
+            )["test_acc"]
 
         baseline.append(run("Baseline", splits))
         print(f"seed {seed} Baseline: {baseline[-1]:.4f}")
@@ -42,12 +44,13 @@ def sweep(seeds, iteration_values, epochs):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--model", type=str.lower, choices=MODELS, default="gcn")
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--iterations", type=int, nargs="+", default=[5, 10, 20, 50])
     parser.add_argument("--epochs", type=int, default=100)
     args = parser.parse_args()
 
-    baseline, results = sweep(args.seeds, args.iterations, args.epochs)
+    baseline, results = sweep(args.seeds, args.iterations, args.epochs, model_name=args.model)
 
     print(f"Baseline: {np.mean(baseline):.4f} ± {np.std(baseline):.4f}")
     for name, by_iterations in results.items():

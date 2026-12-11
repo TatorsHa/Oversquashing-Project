@@ -1,9 +1,9 @@
 # Oversquashing Project
 
 A Graph Neural Network (GNN) project for studying graph rewiring methods as a way
-to address oversquashing. It compares a baseline graph convolutional network
-(GCN) with SDRF rewiring, greedy total resistance (GTR) rewiring, and a random
-edge-addition control.
+to address oversquashing. It compares graph convolutional networks (GCN) or
+graph isomorphism networks (GIN) across SDRF rewiring, greedy total resistance
+(GTR) rewiring, and a random edge-addition control.
 
 ## Setup
 
@@ -29,16 +29,19 @@ uv sync --extra dev
 
 ## Experiments
 
-Run the default experiment on ENZYMES:
+Run the default GCN experiment on ENZYMES, or select GIN:
 
 ```bash
 uv run python main.py
+uv run python main.py --model gin
 ```
 
-The script makes stratified train/validation/test splits, trains the same GCN
+The script makes stratified train/validation/test splits, trains the selected model
 for each graph variant, reports test accuracy, and saves training curves,
 accuracy comparisons, and edge-count plots. The GCN has three graph
-convolution layers followed by global mean pooling and a graph classifier.
+convolution layers followed by global mean pooling and a graph classifier. The
+GIN has three graph isomorphism layers followed by global add pooling and a
+graph classifier.
 
 The default experiment compares:
 
@@ -67,10 +70,11 @@ epochs. For example:
 
 ```bash
 uv run python sweep.py --seeds 3 --iterations 5 10 20 --epochs 50
+uv run python sweep.py --model gin --seeds 3 --iterations 5 10 20 --epochs 50
 ```
 
-The sweep reports mean and standard deviation of test accuracy and saves an
-iteration-sweep plot.
+The sweep uses GCN by default, reports mean and standard deviation of test
+accuracy, and saves an iteration-sweep plot.
 
 ### Multiple datasets
 
@@ -107,7 +111,7 @@ isn't available locally, it is downloaded to `data/` and requires internet
 access. Dataset files are ignored by Git and can be downloaded again.
 
 All experiment figures are written to `plots/output/`, which is also ignored
-by Git:
+by Git. Running another model overwrites plots with the same names:
 
 - `main.py`: `training_curves.png`, `accuracy_comparison.png`, and
   `edge_counts.png`
@@ -144,7 +148,8 @@ Oversquashing-Project/
 ├── multi_dataset.py              # Multi-dataset comparison
 ├── train_models.py               # GCN training and evaluation
 ├── models/
-│   └── gcn.py                    # Graph convolutional network
+│   ├── gcn.py                    # Graph convolutional network
+│   └── gin.py                    # Graph isomorphism network
 ├── preprocessing/
 │   ├── load_datasets.py          # TU dataset loading, features, and splits
 │   ├── sdrf.py                   # SDRF rewiring
