@@ -1,6 +1,7 @@
 import argparse
 
 import torch
+import copy
 
 from models.gcn import GCN
 from models.gin import GIN
@@ -42,7 +43,7 @@ def run_experiment(
 
     optimizer = torch.optim.Adam(
         model.parameters(),
-        lr=1e-3,
+        lr=1e-2,
         weight_decay=0
     )
 
@@ -50,10 +51,12 @@ def run_experiment(
     optimizer,
     mode='min',     # because lower val_loss is better
     factor=0.5,     # reduce LR by 50%
-    patience=10     # wait 10 epochs before reducing LR
+    patience=10    # wait 10 epochs before reducing LR
     )
 
-
+    best_val_loss = float("inf")
+    best_model_state = None
+    best_epoch = 0
     train_loss, val_acc, val_loss  = [], [], []
 
     for epoch in range(1, epochs + 1):
@@ -64,6 +67,11 @@ def run_experiment(
         val_loss.append(val_loss_ep)
         scheduler.step(val_loss_ep)
 
+        if val_loss_ep < best_val_loss:
+          best_val_loss = val_loss_ep
+          best_epoch = epoch
+          best_model_state = copy.deepcopy(model.state_dict())
+
         if verbose:
             print(
                 f"[{name}] Epoch: {epoch:03d}, "
@@ -72,15 +80,25 @@ def run_experiment(
                 f"Val Loss: {val_loss_ep:.4f}"
             )
 
+    #load best model before testing
+    if best_model_state is not None:
+      model.load_state_dict(best_model_state)
+
     test_loss, test_acc = evaluate(model, test_loader)
     if verbose:
-        print(f"[{name}] Test Loss: {test_loss:.4f}, Test Accuracy: {test_acc:.4f}")
+        print(
+            f"[{name}] Best Val Loss: {best_val_loss:.4f} (Epoch {best_epoch:03d}) -> "
+            f"Test Loss: {test_loss:.4f}, Test Accuracy: {test_acc:.4f}"
+        )
 
     return {
         "train_loss": train_loss,
         "val_acc": val_acc,
         "test_acc": test_acc,
         "avg_edges": sum(g.edge_index.size(1) for g in train_data) / len(train_data),
+        "test_loss": test_loss, 
+        "val_loss": val_loss,
+        "best_val_loss": best_val_loss
     }
 
 
